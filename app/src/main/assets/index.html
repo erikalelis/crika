@@ -1192,7 +1192,7 @@ function renderFilesNat() {
   $('#archivos .page-head p').textContent = W.scope === 'ph' ? 'Todo lo que Crika encontró en tu teléfono.' : 'Lo que Crika encontró de WhatsApp.';
   const el = $('#fileNat');
   if (!W.files.length) {
-    el.innerHTML = `<div class="empty"><div class="art"><svg class="ic"><use href="#i-folder"/></svg></div><h3>Todavía no hay archivos para mostrar</h3><p>Primero hacé un análisis en Limpieza y acá vas a ver todo lo que encontró.</p><button class="btn btn-primary" data-action="af-go">Ir a Limpieza</button></div>`;
+    el.innerHTML = `<div class="empty"><div class="art"><svg class="ic"><use href="#i-folder"/></svg></div><h3>Todavía no hay archivos para mostrar</h3><p>Primero analizá tu teléfono en Inicio y acá vas a ver todo lo que encontró.</p><button class="btn btn-primary" data-action="go-home">Ir a Inicio</button></div>`;
     return;
   }
   const q = S.query.trim().toLowerCase();
@@ -1541,6 +1541,7 @@ function dirOf(f) {
   const d = f.rel.slice(0, i);
   return ' · ' + esc(d.length > 30 ? '…' + d.slice(-30) : d);
 }
+const scopeLabel = () => `<p class="wa-sub" style="margin:0 0 10px">Mostrando: <b>${W.scope === 'ph' ? 'Todo el teléfono' : 'Solo WhatsApp'}</b>. Se cambia en Inicio.</p>`;
 const scopeSeg = () => `<div class="seg wa-scope" role="group" aria-label="Qué revisar">${[['ph', 'Todo el teléfono'], ['wa', 'Solo WhatsApp']].map(([k, l]) => `<button data-action="wa-scope" data-k="${k}" aria-selected="${W.scope === k}">${l}</button>`).join('')}</div>`;
 
 function itemHTML(f, thumb) {
@@ -1649,11 +1650,11 @@ function renderWa() {
   const el = $('#waBody');
   W.access = NAT.hasAccess();
   const ph = W.scope === 'ph';
-  const head = (t, p) => scopeSeg() + `<div class="scan-top"><span class="tile tone-green">${ic('phone')}</span><div><h3>${t}</h3><p>${p}</p></div></div>`;
+  const head = (t, p) => scopeLabel() + `<div class="scan-top"><span class="tile tone-green">${ic('phone')}</span><div><h3>${t}</h3><p>${p}</p></div></div>`;
 
   if (!W.access) {
     el.innerHTML = head(ph ? 'Tu teléfono' : 'Tu WhatsApp en este teléfono', ph ? 'Crika mide qué ocupa el espacio de tu teléfono (fotos, videos, descargas y WhatsApp) y encuentra repetidos y archivos pesados.' : 'Crika revisa las carpetas donde WhatsApp guarda fotos, videos y documentos, y te muestra qué ocupa espacio.') +
-      `<button class="btn btn-primary btn-block" data-action="wa-start">${ic('sparkles')}Dar permiso y analizar</button>
+      `<button class="btn btn-primary btn-block" data-action="go-home">${ic('sparkles')}Ir a Inicio para analizar</button>
        <p class="hint">Solo lee y mide. Nada se borra sin tu confirmación y no se sube nada a internet.</p>`;
     return;
   }
@@ -1664,12 +1665,12 @@ function renderWa() {
   }
   if (!W.scanned) {
     el.innerHTML = head(ph ? 'Tu teléfono' : 'Tu WhatsApp en este teléfono', ph ? 'Analizá para ver cuánto espacio te queda y qué lo ocupa.' : 'Analizá para ver cuánto espacio ocupan tus fotos, videos y documentos.') +
-      `<button class="btn btn-primary btn-block" data-action="wa-start">${ic('sparkles')}${ph ? 'Analizar mi teléfono' : 'Analizar WhatsApp'}</button>`;
+      `<button class="btn btn-primary btn-block" data-action="go-home">${ic('sparkles')}Ir a Inicio para analizar</button>`;
     return;
   }
   if (!W.files.length) {
     el.innerHTML = head('No encontré archivos', ph ? 'No encontré archivos grandes en el almacenamiento de este teléfono.' : 'No hay fotos, videos ni documentos de WhatsApp guardados en este teléfono (o WhatsApp los guarda en otra ubicación).') +
-      `<button class="btn btn-soft btn-block" data-action="wa-start">Volver a analizar</button>`;
+      `<button class="btn btn-soft btn-block" data-action="go-home">Ir a Inicio para analizar de nuevo</button>`;
     return;
   }
 
@@ -1684,12 +1685,12 @@ function renderWa() {
       top = `<div class="wa-total"><small>WhatsApp ocupa en tu teléfono</small><b>${fmtBytes(totalBytes())}</b><small>${thousands(W.files.length)} archivos · ${timeAgo(W.ts)}</small></div>`;
     }
     const mi = massInfo(massEnsure());
-    el.innerHTML = scopeSeg() + top + `
+    el.innerHTML = scopeLabel() + top + `
       <div class="mode-pick">
         <button class="mode primary" data-action="wa-mass"><span class="tile tone-pink">${ic('sparkles')}</span><span class="row-main"><h4>Limpieza masiva</h4><p>Rápida: elegís qué tipo de archivos y de cuánto tiempo, y se borra todo junto.${mi.set.size ? ' Hoy podrías liberar ' + fmtBytes(mi.bytes) + '.' : ''}</p></span><span class="wa-chev">${ic('chevron')}</span></button>
         <button class="mode" data-action="wa-one"><span class="tile tone-blue">${ic('check')}</span><span class="row-main"><h4>Uno a uno</h4><p>Mirás tus archivos por tipo y marcás vos cuáles borrar.</p></span><span class="wa-chev">${ic('chevron')}</span></button>
       </div>
-      <button class="btn btn-soft btn-block" style="margin-top:14px" data-action="wa-start">Volver a analizar</button>
+
       <p class="hint">${ph ? 'Crika lista los archivos de más de 100 KB. Nada se borra sin que lo confirmes. WhatsApp y Android no dicen de qué chat viene cada archivo ni si el mensaje está sin leer.' : 'WhatsApp no guarda de qué chat viene cada archivo, así que Crika los agrupa por tipo, tamaño y fecha. Nada se borra sin que lo confirmes.'}</p>`;
     return;
   }
@@ -1885,6 +1886,7 @@ function openCat(patch) {
 function natAction(a, el) {
   switch (a) {
     case 'af-go': go('limpieza'); return true;
+    case 'go-home': go('home'); return true;
     case 'af-cat': if (W.sel.size) toast('Cambiaste el filtro: se desmarcó todo para que no se borre nada oculto'); AF.cat = el.dataset.k; AF.shown = 60; W.sel = new Set(); renderFiles(); return true;
     case 'af-sort': AF.sort = el.dataset.k; AF.shown = 60; renderFiles(); return true;
     case 'af-all': { W.sel = new Set(); const q = S.query.trim().toLowerCase(); W.files.forEach(f => { if (isProt(f) || AUDIO_EXT.test(f.name)) return; if (AF.cat !== 'all' && f.cat !== AF.cat) return; if (q && !(f.name + ' ' + f.rel).toLowerCase().includes(q)) return; W.sel.add(f.path); }); renderFiles(); toast(`Marcaste ${thousands(W.sel.size)} archivos`); return true; }
