@@ -792,6 +792,7 @@ button:disabled { opacity: .5; }
       <button class="chip" data-chip="Protegidas" aria-pressed="false">Protegidas</button>
     </div>
 
+    <div id="fileNat"></div>
     <div class="card flush" id="fileList"></div>
     <div class="empty" id="fileEmpty" hidden>
       <div class="art"><svg class="ic"><use href="#i-search"/></svg></div>
@@ -1182,7 +1183,40 @@ async function protectFiles(list) {
 }
 
 
+const AF = { cat: 'all', sort: 'size', shown: 60 };
+function renderFilesNat() {
+  /* sin selector de fotos web dentro de la app */
+  ['#fileSearch', '#chips', '#fileList', '#fileEmpty'].forEach(sel => { const e = $(sel); const t = sel === '#fileSearch' ? e.closest('.search') : e; if (t) t.style.display = 'none'; });
+  $('#archivos .page-head p').textContent = W.scope === 'ph' ? 'Todo lo que Crika encontró en tu teléfono.' : 'Lo que Crika encontró de WhatsApp.';
+  const el = $('#fileNat');
+  if (!W.files.length) {
+    el.innerHTML = `<div class="empty"><div class="art"><svg class="ic"><use href="#i-folder"/></svg></div><h3>Todavía no hay archivos para mostrar</h3><p>Primero hacé un análisis en Limpieza y acá vas a ver todo lo que encontró.</p><button class="btn btn-primary" data-action="af-go">Ir a Limpieza</button></div>`;
+    return;
+  }
+  const q = S.query.trim().toLowerCase();
+  const counts = {}; W.files.forEach(f => { counts[f.cat] = (counts[f.cat] || 0) + 1; });
+  const cats = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  let l = W.files.filter(f => !AUDIO_EXT.test(f.name) && (AF.cat === 'all' || f.cat === AF.cat) && (!q || (f.name + ' ' + f.rel).toLowerCase().includes(q)));
+  l = l.slice().sort(AF.sort === 'size' ? (a, b) => b.size - a.size : AF.sort === 'new' ? (a, b) => b.m - a.m : (a, b) => a.m - b.m);
+  const list = l.slice(0, AF.shown), bytes = l.reduce((a, f) => a + f.size, 0);
+  const thumb = AF.cat !== 'all' && (CATS[AF.cat] || CATS.otr).thumb;
+  const ae = document.activeElement && document.activeElement.id === 'afSearch';
+  el.innerHTML = `
+    <div class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" id="afSearch" placeholder="Buscar por nombre o carpeta..." value="${esc(S.query)}" autocomplete="off"></div>
+    <div class="chips wa-chips" role="group" aria-label="Tipo">
+      <button class="chip" data-action="af-cat" data-k="all" aria-pressed="${AF.cat === 'all'}">Todos · ${thousands(W.files.length)}</button>
+      ${cats.map(k => `<button class="chip" data-action="af-cat" data-k="${k}" aria-pressed="${AF.cat === k}">${(CATS[k] || CATS.otr).l} · ${thousands(counts[k])}</button>`).join('')}</div>
+    <div class="seg tight" role="group" aria-label="Orden">${SORTS.map(([k, t]) => `<button data-action="af-sort" data-k="${k}" aria-selected="${AF.sort === k}">${t}</button>`).join('')}</div>
+    <p class="wa-sub">${thousands(l.length)} ${l.length === 1 ? 'archivo' : 'archivos'} · ${fmtBytes(bytes)}. Marcá todos de una vez o tocá uno por uno.</p>
+    <div class="wa-tools"><button class="btn btn-soft btn-sm" data-action="af-all">Marcar todos (${thousands(l.filter(f => !isProt(f)).length)})</button> <button class="btn btn-ghost btn-sm" data-action="wa-selnone">Ninguno</button></div>
+    ${l.length ? (thumb ? `<div class="photos wa-photos">${list.map(f => itemHTML(f, true)).join('')}</div>` : `<div class="card flush wa-list">${list.map(f => itemHTML(f, false)).join('')}</div>`) : '<div class="empty" style="padding:26px 10px"><p>No hay archivos con este filtro.</p></div>'}
+    ${l.length > list.length ? `<button class="btn btn-ghost btn-block" style="margin-top:12px" data-action="af-more">Ver más (${thousands(l.length - list.length)})</button>` : ''}
+    ${barHTML()}`;
+  updateBar();
+  if (ae) { const i = $('#afSearch'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+}
 function renderFiles() {
+  if (NAT) { renderFilesNat(); return; }
   const q = S.query.trim().toLowerCase(), items = [];
   S.photos.forEach(p => {
     const g = S.groups.find(x => x.items.includes(p.id));
@@ -1328,6 +1362,7 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 $('#fileSearch').addEventListener('input', e => { S.query = e.target.value; renderFiles(); });
+document.addEventListener('input', e => { if (e.target.id === 'afSearch') { S.query = e.target.value; AF.shown = 60; renderFiles(); } });
 $('#photoInput').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) scanPhotos(f); });
 $('#protectInput').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) protectFiles(f); });
 
@@ -1528,16 +1563,19 @@ function itemHTML(f, thumb) {
 }
 
 function barHTML() {
-  return `<div class="wa-bar" id="waBar"><div class="wa-bar-info"><b id="waSelBytes">0 MB</b><small id="waSelCount">Nada marcado</small></div>
+  return `<div class="wa-bar"><div class="wa-bar-info"><b class="waSelBytes">0 MB</b><small class="waSelCount">Nada marcado</small></div>
     <button class="btn btn-ghost btn-sm" data-action="wa-selnone">Ninguno</button>
-    <button class="btn btn-danger btn-sm" data-action="wa-delete" id="waDelBtn">Borrar</button></div>`;
+    <button class="btn btn-danger btn-sm" data-action="wa-delete">Borrar</button></div>`;
 }
 function updateBar() {
-  const b = $('#waSelBytes'); if (!b) return;
-  b.textContent = fmtBytes(selBytesWa());
-  $('#waSelCount').textContent = W.sel.size ? `${thousands(W.sel.size)} ${W.sel.size === 1 ? 'archivo marcado' : 'archivos marcados'}` : 'Nada marcado';
-  $('#waBar').classList.toggle('on', W.sel.size > 0);
-  $('#waDelBtn').disabled = W.sel.size === 0;
+  const bytes = fmtBytes(selBytesWa()), n = W.sel.size;
+  $$('.wa-bar').forEach(bar => {
+    if (!bar.querySelector('.waSelBytes')) return;
+    bar.querySelector('.waSelBytes').textContent = bytes;
+    bar.querySelector('.waSelCount').textContent = n ? `${thousands(n)} ${n === 1 ? 'archivo marcado' : 'archivos marcados'}` : 'Nada marcado';
+    bar.classList.toggle('on', n > 0);
+    bar.querySelector('[data-action="wa-delete"]').disabled = n === 0;
+  });
 }
 
 const filtersNow = () => W.scope === 'ph' ? FILTERS_PH : FILTERS_WA;
@@ -1604,6 +1642,8 @@ function massItem(f, thumb, m) {
 function renderWa() {
   const card = $('#waCard'); if (!NAT) return;
   card.hidden = false;
+  const pc = $('#photoCard'); if (pc) pc.style.display = 'none';
+  const dr = $('#dupResults'); if (dr) dr.style.display = 'none';
   const el = $('#waBody');
   W.access = NAT.hasAccess();
   const ph = W.scope === 'ph';
@@ -1803,6 +1843,8 @@ function confirmDelete() {
     <p class="sub">Vas a liberar <b>${fmtBytes(bytes)}</b>. Se borran de tu teléfono y <b>no se pueden recuperar</b>.${hasWa ? ' En WhatsApp esos archivos van a aparecer como “no disponible”.' : ''}</p>
     <div class="wa-note"><b>Qué vas a borrar, por antigüedad</b><p>${line('Últimos 7 días', b.w1)}${line('De 8 a 30 días', b.m1)}${line('De 1 a 3 meses', b.m3)}${line('De más de 3 meses', b.old)}El más nuevo es del <b>${fmtDate(newest)}</b>.</p>
       ${recent ? `<p style="color:var(--warn);font-weight:600">Ojo: incluye ${thousands(recent)} de los últimos ${RECENT_DAYS} días.</p><button class="btn btn-soft btn-sm" data-action="wa-unrecent">Sacar los recientes de la selección</button>` : ''}</div>
+    <h4 class="mass-h">Estos son los archivos</h4>
+    <div class="card flush wa-list" style="max-height:34vh;overflow:auto">${files.slice().sort((a, b) => b.size - a.size).slice(0, 80).map(f => { const c = CATS[f.cat] || CATS.otr; return `<div class="row"><span class="tile tone-${c.tone}">${ic(c.ic)}</span><span class="row-main"><h4>${esc(f.name)}</h4><p>${fmtBytes(f.size)} · ${fmtDate(f.m)}${W.scope === 'ph' ? dirOf(f) : ''}</p></span></div>`; }).join('')}${n > 80 ? `<div class="more-note">y ${thousands(n - 80)} más, más chicos</div>` : ''}</div>
     ${media ? '<p class="hint">Si son fotos o videos que querés conservar, abrí antes Google Fotos y confirmá que estén respaldados. Crika no puede verificarlo por vos.</p>' : ''}
     <label class="row" style="margin:10px 0"><input type="checkbox" data-delok> <span class="row-main"><p>Ya lo revisé y entiendo que no se puede deshacer</p></span></label>
     <div class="sheet-actions"><button class="btn btn-ghost" data-action="close">Cancelar</button><button class="btn btn-primary" id="delOk" data-action="wa-confirm" disabled>Sí, borrar ${thousands(n)}</button></div>`);
@@ -1821,6 +1863,11 @@ function openCat(patch) {
 }
 function natAction(a, el) {
   switch (a) {
+    case 'af-go': go('limpieza'); return true;
+    case 'af-cat': if (W.sel.size) toast('Cambiaste el filtro: se desmarcó todo para que no se borre nada oculto'); AF.cat = el.dataset.k; AF.shown = 60; W.sel = new Set(); renderFiles(); return true;
+    case 'af-sort': AF.sort = el.dataset.k; AF.shown = 60; renderFiles(); return true;
+    case 'af-all': { W.sel = new Set(); const q = S.query.trim().toLowerCase(); W.files.forEach(f => { if (isProt(f) || AUDIO_EXT.test(f.name)) return; if (AF.cat !== 'all' && f.cat !== AF.cat) return; if (q && !(f.name + ' ' + f.rel).toLowerCase().includes(q)) return; W.sel.add(f.path); }); renderFiles(); toast(`Marcaste ${thousands(W.sel.size)} archivos`); return true; }
+    case 'af-more': AF.shown += 60; renderFiles(); return true;
     case 'wa-start': startProcess(); return true;
     case 'wa-perm': askedPerm = true; closeSheet(); NAT.requestAccess(); return true;
     case 'wa-scope': W = el.dataset.k === 'wa' ? WA : PH; store.set(KEY_SCOPE, el.dataset.k); renderAll(); return true;
@@ -1846,7 +1893,7 @@ function natAction(a, el) {
     case 'wa-more': W.shown += 90; renderWa(); return true;
     case 'wa-selall': { let skipped = 0; W.sel = new Set(); filtered().forEach(f => { if (isProt(f)) return; if (isRecent(f) && !W.allRecent) { skipped++; return; } W.sel.add(f.path); }); renderWa(); if (skipped) toast(`No se marcaron ${skipped} de los últimos ${RECENT_DAYS} días`); return true; }
     case 'wa-unrecent': { [...W.sel].forEach(pp => { const f = W.byPath.get(pp); if (f && isRecent(f)) W.sel.delete(pp); }); closeSheet(); renderWa(); if (W.sel.size) setTimeout(confirmDelete, 250); else toast('Quedó todo desmarcado'); return true; }
-    case 'wa-selnone': W.sel = new Set(); renderWa(); return true;
+    case 'wa-selnone': W.sel = new Set(); renderWa(); if ($('#archivos').classList.contains('active')) renderFiles(); return true;
     case 'wa-dupsel': W.sel = new Set(); W.dup.forEach(g => g.slice(1).forEach(p => { const f = W.byPath.get(p); if (f && !isProt(f)) W.sel.add(p); })); renderWa(); return true;
     case 'wa-star': toggleProtWa(el.dataset.p); return true;
     case 'wa-delete': confirmDelete(); return true;
