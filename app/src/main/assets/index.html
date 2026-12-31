@@ -724,6 +724,8 @@ button:disabled { opacity: .5; }
         </div>
       </div>
 
+      <div class="card wide" id="histCard" hidden></div>
+
       <div class="card wide">
         <h3 style="font-size:1.05rem;margin-bottom:14px">Cómo funciona</h3>
         <div class="how" id="howBox">
@@ -1416,8 +1418,8 @@ const DAY = 864e5, MB = 1048576;
 const AUDIO_EXT = /\.(opus|ogg|oga|m4a|m4b|aac|mp3|wav|amr|awb|flac|wma|mid|midi|ra)$/i;
 const RECENT_DAYS = 30;
 const isRecent = f => Date.now() - f.m < RECENT_DAYS * DAY;
-const FILTERS_WA = [['all', 'Todos'], ['o30', 'Más de 30 días'], ['o90', 'Más de 90 días'], ['big', 'Más de 5 MB'], ['recv', 'Recibidos'], ['sent', 'Enviados']];
-const FILTERS_PH = [['all', 'Todos'], ['o90', 'Más de 3 meses'], ['o180', 'Más de 6 meses'], ['o365', 'Más de 1 año'], ['big', 'Más de 5 MB'], ['huge', 'Más de 50 MB']];
+const FILTERS_WA = [['all', 'Todos'], ['o90', 'Más de 3 meses'], ['o365', 'Más de 1 año'], ['big', 'Pesados (5 MB o más)']];
+const FILTERS_PH = [['all', 'Todos'], ['o90', 'Más de 3 meses'], ['o365', 'Más de 1 año'], ['big', 'Pesados (5 MB o más)']];
 const SORTS = [['size', 'Más pesados'], ['new', 'Más nuevos'], ['old', 'Más viejos']];
 
 /* ---- llamadas al puente nativo ---- */
@@ -1724,7 +1726,7 @@ function renderWa() {
   if (W.view === 'mass') {
     const m = massEnsure(), mi = massInfo(m);
     const st = catStats(), cats = Object.keys(st).sort((a, b) => st[b].bytes - st[a].bytes);
-    const ages = ph ? [['all', 'Todo'], ['o90', 'Más de 3 meses'], ['o180', 'Más de 6 meses'], ['o365', 'Más de 1 año']] : [['all', 'Todo'], ['o30', 'Más de 30 días'], ['o90', 'Más de 90 días']];
+    const ages = ph ? [['all', 'Todo'], ['o90', 'Más de 3 meses'], ['o365', 'Más de 1 año']] : [['all', 'Todo'], ['o90', 'Más de 3 meses'], ['o365', 'Más de 1 año']];
     const media = [...m.cats].some(k => k === 'img' || k === 'vid');
     const prev = [...mi.cand].map(p => W.byPath.get(p)).filter(Boolean).sort((a, b) => b.size - a.size);
     const tog = (on, action, k, tone, icon, title, sub, size) => `<button class="row mass-row" role="checkbox" aria-checked="${on}" data-action="${action}" data-k="${k}"><span class="mchk">${ic('check')}</span><span class="tile tone-${tone}">${ic(icon)}</span><span class="row-main"><h4>${title}</h4><p>${sub}</p></span>${size ? `<b class="wa-size">${size}</b>` : ''}</button>`;
@@ -1807,6 +1809,18 @@ function toggleProtWa(p) {
   renderWa(); saveSummary(); renderHome();
 }
 
+const KEY_HIST = 'crika-history-v1';
+function histAdd(freed, n) { const h = store.get(KEY_HIST, []); h.unshift({ ts: Date.now(), freed, n }); store.set(KEY_HIST, h.slice(0, 50)); }
+function renderHist() {
+  const c = $('#histCard'); if (!c) return;
+  const h = store.get(KEY_HIST, []);
+  c.hidden = !NAT || !h.length;
+  if (c.hidden) return;
+  const tot = h.reduce((a, x) => a + x.freed, 0), nn = h.reduce((a, x) => a + x.n, 0);
+  c.innerHTML = `<h3 style="font-size:1.05rem;margin-bottom:6px">Lo que ya liberaste</h3>
+    <div class="wa-total"><b>${fmtBytes(tot)}</b><small>${thousands(nn)} archivos borrados en total</small></div>
+    <div class="card flush wa-list" style="box-shadow:none">${h.slice(0, 5).map(x => `<div class="row"><span class="tile tone-green">${ic('check')}</span><span class="row-main"><h4>${fmtBytes(x.freed)}</h4><p>${thousands(x.n)} ${x.n === 1 ? 'archivo' : 'archivos'} · ${timeAgo(x.ts)}</p></span></div>`).join('')}</div>`;
+}
 async function doDelete() {
   const paths = [...W.sel].filter(p => W.byPath.has(p) && !PROT.has(p));
   if (!paths.length) return;
@@ -1822,8 +1836,15 @@ async function doDelete() {
         if (T.scanned) saveSummary(T);
       }
     }
-    W.sel = new Set(); saveSummary(); closeSheet(); renderAll();
-    toast(r.deleted ? `Liberaste ${fmtBytes(r.freed)}${r.failed ? ` (${r.failed} no se pudieron borrar)` : ''}` : 'No pude borrar esos archivos');
+    W.sel = new Set(); saveSummary(); closeSheet();
+    if (r.deleted) histAdd(r.freed || 0, r.deleted);
+    renderAll();
+    if (r.deleted) {
+      const h = store.get(KEY_HIST, []), tot = h.reduce((a, x) => a + x.freed, 0);
+      openSheet(`<h3>¡Listo!</h3><div class="wa-total"><small>Liberaste</small><b>${fmtBytes(r.freed || 0)}</b><small>${thousands(r.deleted)} ${r.deleted === 1 ? 'archivo borrado' : 'archivos borrados'}${r.failed ? ` · ${r.failed} no se pudieron borrar` : ''}</small></div>
+        <p class="sub">En total, con Crika ya liberaste <b>${fmtBytes(tot)}</b>.</p>
+        <div class="sheet-actions"><button class="btn btn-primary" data-action="close">Listo</button></div>`);
+    } else toast('No pude borrar esos archivos');
   } catch (e) { closeSheet(); toast('No pude borrar. Revisá el permiso de Crika.'); }
 }
 function confirmDelete() {
@@ -1930,6 +1951,7 @@ function renderHomeNative() {
   $('#analyzeLabel').textContent = sum ? 'Analizar de nuevo' : ph ? 'Analizar mi teléfono' : 'Analizar WhatsApp';
   $('#analyzeBtn').dataset.action = 'wa-start';
   $('#homeScope').innerHTML = scopeSeg();
+  renderHist();
   $('#heroHint').textContent = ph ? 'Crika mide todo tu almacenamiento: fotos, videos, descargas y WhatsApp. No se sube nada.' : 'Crika revisa las carpetas donde WhatsApp guarda fotos, videos y documentos. No se sube nada.';
 }
 
